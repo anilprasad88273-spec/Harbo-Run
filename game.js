@@ -151,11 +151,9 @@ function soundUpdate(revs=900,throttle=false,slip=0){
  voices.forEach((o,i)=>o.frequency.setTargetAtTime(revs/48*[1,1.5,2][i],t,.055));
  filter.frequency.setTargetAtTime(240+revs*.19,t,.08);skid.gain.setTargetAtTime(.26*slip,t,.055);
 }
-const keys=new Set(),fingers=new Map(),joystick=$('joystick'),stickKnob=joystick.querySelector('.stick-knob');
-let joystickPointer=null,joystickTurn=0;
+const keys=new Set(),fingers=new Map();
 const held=(...codes)=>codes.some(c=>keys.has(c)||[...fingers.values()].includes(c));
-function resetJoystick(){joystickPointer=null;joystickTurn=0;stickKnob.style.transform='translateX(0px)';joystick.setAttribute('aria-valuenow','0');joystick.classList.remove('active')}
-function clearInput(){keys.clear();fingers.clear();resetJoystick();document.querySelectorAll('.held').forEach(b=>b.classList.remove('held'))}
+function clearInput(){keys.clear();fingers.clear();document.querySelectorAll('.held').forEach(b=>b.classList.remove('held'))}
 let mode='intro',hood=false,speed=0,x=-2,lateral=0,steer=0,yaw=0,distance=0,nitro=1,lockBoost=false,points=0,passes=0,elapsed=0,cooldown=0,messageTime=0,braking=false;
 const finish=3000;
 function message(s){$('notice').textContent=s;messageTime=1.4}
@@ -195,16 +193,6 @@ document.querySelectorAll('[data-key]').forEach(b=>{
  b.onpointerdown=e=>{if(mode!=='race')return;e.preventDefault();b.setPointerCapture(e.pointerId);fingers.set(e.pointerId,b.dataset.key);b.classList.add('held')};
  const release=e=>{fingers.delete(e.pointerId);if(!held(b.dataset.key))b.classList.remove('held')};b.onlostpointercapture=b.onpointercancel=b.onpointerup=release;
 });
-function moveJoystick(e){
- const r=joystick.getBoundingClientRect(),travel=Math.max(1,(r.width-stickKnob.getBoundingClientRect().width)/2);
- const axis=clamp((e.clientX-(r.left+r.width/2))/travel,-1,1);
- joystickTurn=Math.abs(axis)<.08?0:axis;stickKnob.style.transform=`translateX(${axis*travel}px)`;
- joystick.setAttribute('aria-valuenow',String(Math.round(joystickTurn*100)));
-}
-joystick.onpointerdown=e=>{if(mode!=='race')return;e.preventDefault();joystickPointer=e.pointerId;joystick.setPointerCapture(e.pointerId);joystick.classList.add('active');moveJoystick(e)};
-joystick.onpointermove=e=>{if(e.pointerId===joystickPointer)moveJoystick(e)};
-const releaseJoystick=e=>{if(e.pointerId===joystickPointer)resetJoystick()};
-joystick.onpointerup=joystick.onpointercancel=joystick.onlostpointercapture=releaseJoystick;
 window.addEventListener('blur',pause);document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 function scenery(){
  roadMap.offset.y=(distance/576)*72;props.position.z=distance%24;gantry.position.z=32-((152-distance%180+180)%180);
