@@ -81,6 +81,28 @@ for(let x of [-8.5,8.5])box(gantry,steel,x,4,0,.28,8,.28);
 box(gantry,steel,0,7.8,0,17,.34,.32);
 box(gantry,glow(0x234942),0,7.65,.15,8,2,.2);
 mesh(gantry,new THREE.PlaneGeometry(8,2),new THREE.MeshBasicMaterial({map:signTexture()}),0,7.65,.26);
+function finishSignTexture(){return surface(768,192,c=>{
+ c.fillStyle='#111d27';c.fillRect(0,0,768,192);
+ c.strokeStyle='#f2f0df';c.lineWidth=8;c.strokeRect(8,8,752,176);
+ for(let row=0;row<2;row++)for(let col=0;col<24;col++)if((row+col)%2===0){c.fillStyle='#f2f0df';c.fillRect(18+col*30,18+row*18,30,18)}
+ c.fillStyle='#f2f0df';c.font='900 82px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText('FINISH',384,105);
+ c.fillStyle='#ddff63';c.font='700 20px monospace';c.fillText('HARBOR EXPRESSWAY  ·  3 KM',384,157);
+})}
+function finishLineTexture(){return surface(512,64,c=>{
+ for(let row=0;row<2;row++)for(let col=0;col<16;col++){
+ c.fillStyle=(row+col)%2===0?'#f5f3e9':'#17212a';c.fillRect(col*32,row*32,32,32);
+ }
+})}
+const finishGate=new THREE.Group();world.add(finishGate);
+for(const side of [-1,1]){
+ box(finishGate,steel,side*8.15,3.4,0,.38,6.8,.48);
+ box(finishGate,amber,side*8.15,6.82,0,.5,.18,.6);
+}
+box(finishGate,steel,0,6.85,0,16.6,.42,.5);
+box(finishGate,glow(0x14232d),0,5.47,.29,12.2,1.75,.2);
+mesh(finishGate,new THREE.PlaneGeometry(12,1.7),new THREE.MeshBasicMaterial({map:finishSignTexture(),side:THREE.DoubleSide}),0,5.47,.405);
+const finishStripe=mesh(finishGate,new THREE.PlaneGeometry(16,2.4),new THREE.MeshBasicMaterial({map:finishLineTexture(),side:THREE.DoubleSide}),0,.028,.05);
+finishStripe.rotation.x=-Math.PI/2;
 // Longitudinal body stations describe half-width, sill height and upper deck height.
 function shell(group,stations,material){
  const verts=[],idx=[];
@@ -173,7 +195,7 @@ function hud(gear){
 function layout(){
  const active=mode==='race',menu=mode==='intro';$('intro').hidden=!menu;$('hud').hidden=$('route').hidden=menu;
  $('view').hidden=$('pause').hidden=$('touch').hidden=!active;$('dialog').hidden=active||menu;
- $('view').textContent=hood?'Hood':'Chase';$('resume').hidden=mode==='finish';soundUpdate();
+ $('view').textContent=hood?'Hood':'Chase';$('resume').hidden=mode!=='pause';soundUpdate();
 }
 function start(){unlock();reset();mode='race';layout();cameraPose(1,true)}
 function pause(){if(mode!=='race')return;clearInput();mode='pause';$('title').textContent='Paused';$('summary').textContent='Harbor Expressway';$('notice').textContent='';layout()}
@@ -195,7 +217,7 @@ document.querySelectorAll('[data-key]').forEach(b=>{
 });
 window.addEventListener('blur',pause);document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 function scenery(){
- roadMap.offset.y=(distance/576)*72;props.position.z=distance%24;gantry.position.z=32-((152-distance%180+180)%180);
+ roadMap.offset.y=(distance/576)*72;props.position.z=distance%24;gantry.position.z=32-((152-distance%180+180)%180);finishGate.position.z=distance-finish;
  city.children.forEach(o=>{if(o.userData.base===undefined)o.userData.base=o.position.z;o.position.z=55-((55-o.userData.base-distance)%400+400)%400});
 }
 function step(dt){
@@ -223,7 +245,7 @@ function step(dt){
  for(const other of traffic){const gap=other.meters-t.meters;if(other!==t&&other.lane===t.lane&&gap>0&&gap<20)target=Math.min(target,Math.max(0,other.velocity+(gap-11)*.7))}
  t.velocity=damp(t.velocity,target,2,dt);t.meters+=t.velocity*dt;const gap=t.meters-distance;
  if(Math.abs(gap)<3.98&&Math.abs(x-lanes[t.lane])<1.86&&!cooldown){
- speed=Math.min(speed,t.velocity*.55);cooldown=1.35;t.scored=true;points=Math.max(-distance*.3,points-90);message('Contact · −90');
+ mode='crash';clearInput();speed=0;hud(0);$('title').textContent='Wrecked.';$('summary').textContent='Traffic collision · '+$('distance').textContent+' · '+$('score').textContent+' points';layout();break;
  }
  if(!t.scored&&before>=-4&&gap< -4){t.scored=true;passes++;points+=100;message('Clean pass · +100')}
  if(gap< -25||gap>340){
@@ -232,6 +254,7 @@ function step(dt){
  t.meters=spawn;t.lane=lane;t.scored=false;
  }
  }
+ if(mode!=='race')return;
  updateTrafficPositions();scenery();
  const shifts=[0,12,22,33,44,56],gear=1+shifts.slice(1).filter(v=>speed>=v).length;
  const revs=1100+clamp((speed-shifts[gear-1])/((shifts[gear]||79)-shifts[gear-1]),0,1)*5100+(gear>1?900:0);
