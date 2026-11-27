@@ -81,12 +81,13 @@ for(let x of [-8.5,8.5])box(gantry,steel,x,4,0,.28,8,.28);
 box(gantry,steel,0,7.8,0,17,.34,.32);
 box(gantry,glow(0x234942),0,7.65,.15,8,2,.2);
 mesh(gantry,new THREE.PlaneGeometry(8,2),new THREE.MeshBasicMaterial({map:signTexture()}),0,7.65,.26);
-function finishSignTexture(){return surface(768,192,c=>{
+const levelDistances=[500,500,500];
+function finishSignTexture(levelNumber,meters){return surface(768,192,c=>{
  c.fillStyle='#111d27';c.fillRect(0,0,768,192);
  c.strokeStyle='#f2f0df';c.lineWidth=8;c.strokeRect(8,8,752,176);
  for(let row=0;row<2;row++)for(let col=0;col<24;col++)if((row+col)%2===0){c.fillStyle='#f2f0df';c.fillRect(18+col*30,18+row*18,30,18)}
  c.fillStyle='#f2f0df';c.font='900 82px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText('FINISH',384,105);
- c.fillStyle='#ddff63';c.font='700 20px monospace';c.fillText('HARBOR EXPRESSWAY  ·  3 KM',384,157);
+ c.fillStyle='#ddff63';c.font='700 20px monospace';c.fillText(`LEVEL ${levelNumber}  ·  ${meters} M`,384,157);
 })}
 function finishLineTexture(){return surface(512,64,c=>{
  for(let row=0;row<2;row++)for(let col=0;col<16;col++){
@@ -100,7 +101,8 @@ for(const side of [-1,1]){
 }
 box(finishGate,steel,0,6.85,0,16.6,.42,.5);
 box(finishGate,glow(0x14232d),0,5.47,.29,12.2,1.75,.2);
-mesh(finishGate,new THREE.PlaneGeometry(12,1.7),new THREE.MeshBasicMaterial({map:finishSignTexture(),side:THREE.DoubleSide}),0,5.47,.405);
+const finishSignMaterial=new THREE.MeshBasicMaterial({map:finishSignTexture(1,levelDistances[0]),side:THREE.DoubleSide});
+mesh(finishGate,new THREE.PlaneGeometry(12,1.7),finishSignMaterial,0,5.47,.405);
 const finishStripe=mesh(finishGate,new THREE.PlaneGeometry(16,2.4),new THREE.MeshBasicMaterial({map:finishLineTexture(),side:THREE.DoubleSide}),0,.028,.05);
 finishStripe.rotation.x=-Math.PI/2;
 // Longitudinal body stations describe half-width, sill height and upper deck height.
@@ -176,30 +178,35 @@ function soundUpdate(revs=900,throttle=false,slip=0){
 const keys=new Set(),fingers=new Map();
 const held=(...codes)=>codes.some(c=>keys.has(c)||[...fingers.values()].includes(c));
 function clearInput(){keys.clear();fingers.clear();document.querySelectorAll('.held').forEach(b=>b.classList.remove('held'))}
-let mode='intro',hood=false,speed=0,x=-2,lateral=0,steer=0,yaw=0,distance=0,nitro=1,lockBoost=false,points=0,passes=0,elapsed=0,cooldown=0,messageTime=0,braking=false;
-const finish=3000;
+let mode='intro',hood=false,speed=0,x=-2,lateral=0,steer=0,yaw=0,distance=0,nitro=1,lockBoost=false,points=0,passes=0,elapsed=0,cooldown=0,messageTime=0,braking=false,currentLevel=0,finish=levelDistances[0];
 function message(s){$('notice').textContent=s;messageTime=1.4}
 function updateTrafficPositions(){
  traffic.forEach(t=>t.g.position.set(lanes[t.lane],0,distance-t.meters));
 }
-function reset(){
- clearInput();speed=lateral=steer=yaw=distance=points=passes=elapsed=cooldown=messageTime=0;x=-2;nitro=1;lockBoost=braking=false;
- traffic.forEach((t,i)=>{t.lane=[2,0,3,1,0,2,1,3][i];t.meters=42+i*28;t.cruise=12+i%4*2.3;t.velocity=t.cruise;t.scored=false});
+function setLevel(index){
+ currentLevel=index;finish=levelDistances[currentLevel];
+ clearInput();speed=lateral=steer=yaw=distance=cooldown=messageTime=0;x=-2;nitro=1;lockBoost=braking=false;
+ traffic.forEach((t,i)=>{t.lane=[2,0,3,1,0,2,1,3][i];t.meters=42+i*28;t.cruise=12+i%4*2.3+currentLevel*2.3;t.velocity=t.cruise;t.scored=false});
+ finishSignMaterial.map.dispose();finishSignMaterial.map=finishSignTexture(currentLevel+1,finish);finishSignMaterial.needsUpdate=true;
  updateTrafficPositions();player.g.position.set(x,0,0);player.g.rotation.set(0,0,0);player.tail.color.setHex(0xff3941);
  $('notice').textContent='';hud(0);scenery();
 }
+function reset(){points=passes=elapsed=0;setLevel(0)}
 function hud(gear){
- $('speed').textContent=Math.round(speed*3.6);$('gear').textContent=gear?'D'+gear:'N';$('score').textContent=String(Math.max(0,Math.floor(points+distance*.3))).padStart(6,'0');
- $('boost').style.transform='scaleX('+nitro+')';$('progress').style.transform='scaleX('+distance/finish+')';$('distance').textContent=(distance/1000).toFixed(2)+' / 3 km';
+ $('speed').textContent=Math.round(speed*3.6);$('gear').textContent=gear?'D'+gear:'N';const completedDistance=levelDistances.slice(0,currentLevel).reduce((sum,meters)=>sum+meters,0);$('score').textContent=String(Math.max(0,Math.floor(points+(completedDistance+distance)*.3))).padStart(6,'0');
+ $('boost').style.transform='scaleX('+nitro+')';$('progress').style.transform='scaleX('+distance/finish+')';$('distance').textContent=`Level ${currentLevel+1}/3 · ${Math.floor(distance)} / ${finish} m`;
 }
 function layout(){
  const active=mode==='race',menu=mode==='intro';$('intro').hidden=!menu;$('hud').hidden=$('route').hidden=menu;
  $('view').hidden=$('pause').hidden=$('touch').hidden=!active;$('dialog').hidden=active||menu;
- $('view').textContent=hood?'Hood':'Chase';$('resume').hidden=mode!=='pause';soundUpdate();
+ $('view').textContent=hood?'Hood':'Chase';$('resume').hidden=mode!=='pause'&&mode!=='levelclear';$('resume').textContent=mode==='levelclear'?'Next level':'Resume';soundUpdate();
 }
 function start(){unlock();reset();mode='race';layout();cameraPose(1,true)}
 function pause(){if(mode!=='race')return;clearInput();mode='pause';$('title').textContent='Paused';$('summary').textContent='Harbor Expressway';$('notice').textContent='';layout()}
-function resume(){if(mode!=='pause')return;unlock();mode='race';layout()}
+function resume(){
+ if(mode==='levelclear'){unlock();setLevel(currentLevel+1);mode='race';layout();cameraPose(1,true);return}
+ if(mode!=='pause')return;unlock();mode='race';layout()
+}
 function changeView(){if(mode==='race'){hood=!hood;$('view').textContent=hood?'Hood':'Chase';cameraPose(1,true)}}
 $('start').onclick=$('restart').onclick=start;$('pause').onclick=pause;$('resume').onclick=resume;$('view').onclick=changeView;
 $('sound').onclick=()=>{unlock();muted=!muted;$('sound').textContent=muted?'Audio off':'Audio on';soundUpdate()};
@@ -260,7 +267,17 @@ function step(dt){
  const revs=1100+clamp((speed-shifts[gear-1])/((shifts[gear]||79)-shifts[gear-1]),0,1)*5100+(gear>1?900:0);
  soundUpdate(revs,gas||boost,drifting?Math.min(1,Math.abs(lateral)/7):0);hud(speed>.25?gear:0);
  if(messageTime>0&&(messageTime-=dt)<=0)$('notice').textContent='';
- if(distance>=finish){mode='finish';clearInput();$('notice').textContent='';$('title').textContent='Finish line.';$('summary').textContent=elapsed.toFixed(1)+' s  ·  '+passes+' clean passes  ·  '+$('score').textContent+' points';layout()}
+ if(distance>=finish){
+  clearInput();$('notice').textContent='';
+  if(currentLevel<levelDistances.length-1){
+   mode='levelclear';$('title').textContent=`Level ${currentLevel+1} complete!`;
+   $('summary').textContent=`${finish} m cleared · ${passes} clean passes · ${$('score').textContent} points`;
+  }else{
+   mode='finish';$('title').textContent='All 3 levels finished!';
+   $('summary').textContent=`1.5 km · ${elapsed.toFixed(1)} s · ${passes} clean passes · ${$('score').textContent} points`;
+  }
+  layout();
+ }
 }
 const aim=new THREE.Vector3(),eye=new THREE.Vector3(),target=new THREE.Vector3();
 function cameraPose(dt,snap=false){
